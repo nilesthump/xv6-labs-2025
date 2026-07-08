@@ -105,3 +105,16 @@ sys_uptime(void)
   release(&tickslock);
   return xticks;
 }
+
+uint64
+sys_interpose(void)
+{
+    // get arguments
+    int n;
+    argint(0, &n);
+
+    // modify status
+    struct proc *p = myproc();
+    p->mask = n;
+    return 0;
+}
