@@ -112,9 +112,12 @@ sys_interpose(void)
     // get arguments
     int n;
     argint(0, &n);
+    char path[MAXPATH];
+    argstr(1, path, MAXPATH);
 
     // modify status
     struct proc *p = myproc();
     p->mask = n;
+    strncpy(p->permit_path, path, MAXPATH);
     return 0;
 }

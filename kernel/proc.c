@@ -288,6 +288,7 @@ kfork(void)
   safestrcpy(np->name, p->name, sizeof(p->name));
 
   np->mask = p->mask; // new add
+  strncpy(np->permit_path, p->permit_path, MAXPATH);
 
   pid = np->pid;
 

@@ -92,6 +92,7 @@ struct proc {
   int xstate;                  // Exit status to be returned to parent's wait
   int pid;                     // Process ID
   int mask;                    // process isolation mask
+  char permit_path[MAXPATH];   // sandbox permiited path
 
   // wait_lock must be held when using this:
   struct proc *parent;         // Parent process
