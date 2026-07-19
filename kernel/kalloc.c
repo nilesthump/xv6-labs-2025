@@ -21,6 +21,9 @@ struct run {
 struct {
   struct spinlock lock;
   struct run *freelist;
+#ifdef LAB_PGTBL
+  struct run *superfreelist; // available chains for superpage
+#endif
 } kmem;
 
 void
@@ -35,9 +38,52 @@ freerange(void *pa_start, void *pa_end)
 {
   char *p;
   p = (char*)PGROUNDUP((uint64)pa_start);
+#ifndef LAB_PGTBL
   for(; p + PGSIZE <= (char*)pa_end; p += PGSIZE)
     kfree(p);
+#else
+  int superpg_num = 10;
+  char *superp = (char*)SUPERPGROUNDUP((uint64)pa_end - superpg_num * SUPERPGSIZE);
+  // calculate beginning address and superpage's border
+  for(; p + PGSIZE <= superp; p += PGSIZE)
+    kfree(p); // first release normal page
+  for(; superp + SUPERPGSIZE <= (char*)pa_end; superp += SUPERPGSIZE)
+    superfree(superp); // then release superpage
+#endif
 }
+
+#ifdef LAB_PGTBL
+// superpage release function
+void
+superfree(void *pa)
+{
+  struct run *r; // available memory block
+  if(((uint64)pa % SUPERPGSIZE) != 0 || (char*)pa < end || (uint64)pa >= PHYSTOP)
+    panic("superfree"); // argument check: make sure pa valid
+  // fill with junk to catch dangling refs
+  memset(pa, 1, SUPERPGSIZE);
+  r = (struct run*)pa; // transform pa into type run
+  acquire(&kmem.lock);
+  r->next = kmem.superfreelist;
+  kmem.superfreelist = r;
+  release(&kmem.lock);
+}
+
+// superpage alloc function
+void *
+superalloc(void)
+{
+  struct run *r;
+  acquire(&kmem.lock);
+  r = kmem.superfreelist;
+  if(r)
+    kmem.superfreelist = r->next;
+  release(&kmem.lock);
+  if(r)
+    memset((char*)r, 5, SUPERPGSIZE); // fill with junk
+  return (void*)r;
+}
+#endif
 
 // Free the page of physical memory pointed at by pa,
 // which normally should have been returned by a
