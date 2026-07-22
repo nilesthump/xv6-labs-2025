@@ -139,6 +139,7 @@ panic(char *s)
   panicking = 1;
   printf("panic: ");
   printf("%s\n", s);
+  backtrace();
   panicked = 1; // freeze uart output from other CPUs
   for(;;)
     ;
@@ -148,4 +149,23 @@ void
 printfinit(void)
 {
   initlock(&pr.lock, "pr");
+}
+
+void
+backtrace()
+{
+  // current framepointer
+  uint64 s0 = r_fp();
+  // newest func_fp
+  uint64 temp = s0;
+
+  uint64 log = s0;
+  printf("backtrace:\n");
+
+  while((PGROUNDDOWN(s0) == PGROUNDDOWN(temp)) && (s0 >= log)){
+    uint64 ra = *(uint64*)(s0 - 8);
+    printf("%p\n", (void *)ra);
+    log = s0;
+    s0 = *(uint64*)(s0 - 16);
+  }
 }
