@@ -40,7 +40,7 @@ freerange(void *pa_start, void *pa_end)
   for(; p + PGSIZE <= (char*)pa_end; p += PGSIZE)
     kfree(p);
 #else
-  int superpg_num = 10;
+  int superpg_num = 20;
   char *superp = (char*)SUPERPGROUNDUP((uint64)pa_end - superpg_num * SUPERPGSIZE);
   // calculate beginning address and superpage's border
   for(; p + PGSIZE <= superp; p += PGSIZE)
