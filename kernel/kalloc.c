@@ -21,9 +21,7 @@ struct run {
 struct {
   struct spinlock lock;
   struct run *freelist;
-#ifdef LAB_PGTBL
   struct run *superfreelist; // available chains for superpage
-#endif
 } kmem;
 
 void
