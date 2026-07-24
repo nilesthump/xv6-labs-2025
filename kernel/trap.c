@@ -81,8 +81,23 @@ usertrap(void)
     kexit(-1);
 
   // give up the CPU if this is a timer interrupt.
-  if(which_dev == 2)
+  if(which_dev == 2){
+    struct proc *p = myproc();
+
+    if(p->alarmhandler == 0 || p->alarmhandler != -1){
+      p->alarmtickscount++;
+      if(p->alarmtickscount >= p->alarmticks && p->alarmticks > 0){
+        p->alarmtickscount = 0;
+
+	if(!p->inhandler){
+	  p->inhandler = 1;
+	  memmove(&p->alarm_tf, p->trapframe, sizeof(struct trapframe));
+	  p->trapframe->epc = (uint64)p->alarmhandler;
+	}
+      }
+    }
     yield();
+  }
 
   prepare_return();
 
