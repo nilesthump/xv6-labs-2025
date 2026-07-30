@@ -69,11 +69,19 @@ usertrap(void)
   } else if((which_dev = devintr()) != 0){
     // ok
   } else if(r_scause() == 15){
-    if(cowfault(p->pagetable, r_stval()) < 0){
+    uint64 va = r_stval();
+    if(va >= MAXVA){
       p->killed = 1;
+    } else{
+      pte_t *pte = walk(p->pagetable, r_stval(), 0);
+      if(*pte != 0 && (*pte & PTE_V) && (*pte & PTE_F)){
+        if(cowfault(p->pagetable, r_stval()) < 0)
+	  p->killed = 1;
+      } else if(vmfault(p->pagetable, r_stval(), 0) == 0)
+  	  p->killed = 1;
     }
-  } else if((r_scause() == 15 || r_scause() == 13) &&
-            vmfault(p->pagetable, r_stval(), (r_scause() == 13)? 1 : 0) != 0) {
+  } else if(r_scause() == 13 &&
+            vmfault(p->pagetable, r_stval(), 1) != 0) {
     // page fault on lazily-allocated page
   } else {
     printf("usertrap(): unexpected scause 0x%lx pid=%d\n", r_scause(), p->pid);
@@ -251,11 +259,7 @@ cowfault(pagetable_t pagetable, uint64 va)
   memmove((void*)new, (void*)pa, PGSIZE);
 
   kfree((void*)pa);
-  if(PGROUNDDOWN(va) == 0){
-    *pte = PA2PTE(new) | PTE_V | PTE_R | PTE_U | PTE_X;
-  }else{
-    *pte = PA2PTE(new) | PTE_V | PTE_R | PTE_W | PTE_U | PTE_X;
-  }
+  *pte = PA2PTE(new) | ((PTE_FLAGS(*pte) & ~PTE_F) | PTE_W);
 
   return 0;
 }

@@ -302,19 +302,21 @@ uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
 
   for(i = 0; i < sz; i += PGSIZE){
     if((pte = walk(old, i, 0)) == 0)
-      panic("uvmcopy : pte should exist");   // page table entry hasn't been allocated
+      continue;   // page table entry hasn't been allocated
     if((*pte & PTE_V) == 0)
-      panic("uvmcopy : page not present");   // physical page hasn't been allocated
+      continue;   // physical page hasn't been allocated
     pa = PTE2PA(*pte);
 
-    *pte &= ~PTE_W;
-    *pte |= PTE_F;
+    if(*pte & PTE_W){
+      *pte &= ~PTE_W;
+      *pte |= PTE_F;
+    }
     flags = PTE_FLAGS(*pte);
     // if((mem = kalloc()) == 0)
     //   goto err;
     // memmove(mem, (char*)pa, PGSIZE);
     if(mappages(new, i, PGSIZE, (uint64)pa, flags) != 0){
-      kfree((void*)pa);
+      // kfree((void*)pa);
       goto err;
     }
     increRC((void*)pa);
@@ -365,8 +367,8 @@ copyout(pagetable_t pagetable, uint64 dstva, char *src, uint64 len)
 
     pa0 = PTE2PA(*pte);
     // forbid copyout over read-only user text pages.
-    // if((*pte & PTE_W) == 0)
-    //   return -1;
+    if((*pte & PTE_W) == 0)
+       return -1;
       
     n = PGSIZE - (dstva - va0);
     if(n > len)
