@@ -299,22 +299,25 @@ uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
   pte_t *pte;
   uint64 pa, i;
   uint flags;
-  char *mem;
 
   for(i = 0; i < sz; i += PGSIZE){
     if((pte = walk(old, i, 0)) == 0)
-      continue;   // page table entry hasn't been allocated
+      panic("uvmcopy : pte should exist");   // page table entry hasn't been allocated
     if((*pte & PTE_V) == 0)
-      continue;   // physical page hasn't been allocated
+      panic("uvmcopy : page not present");   // physical page hasn't been allocated
     pa = PTE2PA(*pte);
+
+    *pte &= ~PTE_W;
+    *pte |= PTE_F;
     flags = PTE_FLAGS(*pte);
-    if((mem = kalloc()) == 0)
-      goto err;
-    memmove(mem, (char*)pa, PGSIZE);
-    if(mappages(new, i, PGSIZE, (uint64)mem, flags) != 0){
-      kfree(mem);
+    // if((mem = kalloc()) == 0)
+    //   goto err;
+    // memmove(mem, (char*)pa, PGSIZE);
+    if(mappages(new, i, PGSIZE, (uint64)pa, flags) != 0){
+      kfree((void*)pa);
       goto err;
     }
+    increRC((void*)pa);
   }
   return 0;
 
@@ -343,24 +346,27 @@ int
 copyout(pagetable_t pagetable, uint64 dstva, char *src, uint64 len)
 {
   uint64 n, va0, pa0;
-  pte_t *pte;
 
   while(len > 0){
     va0 = PGROUNDDOWN(dstva);
     if(va0 >= MAXVA)
       return -1;
   
-    pa0 = walkaddr(pagetable, va0);
-    if(pa0 == 0) {
-      if((pa0 = vmfault(pagetable, va0, 0)) == 0) {
+    pte_t *pte = walk(pagetable, va0, 0);
+
+    if(pte == 0 || (*pte & PTE_V) == 0 || (*pte & PTE_U) == 0)
+      return -1;
+
+    if((*pte & PTE_F) != 0 && (*pte & PTE_W) == 0) {
+      if(cowfault(pagetable, va0) < 0) {
         return -1;
       }
     }
 
-    pte = walk(pagetable, va0, 0);
+    pa0 = PTE2PA(*pte);
     // forbid copyout over read-only user text pages.
-    if((*pte & PTE_W) == 0)
-      return -1;
+    // if((*pte & PTE_W) == 0)
+    //   return -1;
       
     n = PGSIZE - (dstva - va0);
     if(n > len)

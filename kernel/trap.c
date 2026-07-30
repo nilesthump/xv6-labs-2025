@@ -68,6 +68,10 @@ usertrap(void)
     syscall();
   } else if((which_dev = devintr()) != 0){
     // ok
+  } else if(r_scause() == 15){
+    if(cowfault(p->pagetable, r_stval()) < 0){
+      p->killed = 1;
+    }
   } else if((r_scause() == 15 || r_scause() == 13) &&
             vmfault(p->pagetable, r_stval(), (r_scause() == 13)? 1 : 0) != 0) {
     // page fault on lazily-allocated page
@@ -217,3 +221,41 @@ devintr()
   }
 }
 
+int
+cowfault(pagetable_t pagetable, uint64 va)
+{
+  if(va >= MAXVA)
+    return -1;
+
+  pte_t* pte = walk(pagetable, va, 0);
+
+  if(pte == 0)
+    return -1;
+
+  if((*pte & PTE_U) == 0 || (*pte & PTE_V) == 0 || (*pte & PTE_F) == 0)
+    return -1;
+
+  uint64 pa = PTE2PA(*pte);
+
+  int rc = getRC((void*)pa);
+  if(rc == 1){
+    *pte |= PTE_W;
+    *pte &= ~PTE_F;
+    return 0;
+  }
+
+  uint64 new = (uint64)kalloc();
+  if(!new)
+    return -1;
+
+  memmove((void*)new, (void*)pa, PGSIZE);
+
+  kfree((void*)pa);
+  if(PGROUNDDOWN(va) == 0){
+    *pte = PA2PTE(new) | PTE_V | PTE_R | PTE_U | PTE_X;
+  }else{
+    *pte = PA2PTE(new) | PTE_V | PTE_R | PTE_W | PTE_U | PTE_X;
+  }
+
+  return 0;
+}
