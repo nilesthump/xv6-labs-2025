@@ -104,7 +104,23 @@ e1000_transmit(char *buf, int len)
   // return -1 on failure (e.g., there is no descriptor available)
   // so that the caller knows to free buf.
   //
+  
+  acquire(&e1000_lock);
+  uint32 idx = regs[E1000_TDT] % TX_RING_SIZE;
+  if((tx_ring[idx].status & E1000_TXD_STAT_DD) == 0){
+    release(&e1000_lock);
+    return -1;
+  }
+  if(tx_ring[idx].addr != 0)
+    kfree((char*)tx_ring[idx].addr);
 
+  tx_ring[idx].addr = (uint64)buf;
+  tx_ring[idx].length = len;
+  tx_ring[idx].cmd = E1000_TXD_CMD_EOP | E1000_TXD_CMD_RS;
+  tx_ring[idx].status = 0;
+
+  regs[E1000_TDT] = (idx + 1) % TX_RING_SIZE;
+  release(&e1000_lock);
   
   return 0;
 }
@@ -119,6 +135,21 @@ e1000_recv(void)
   // Create and deliver a buf for each packet (using net_rx()).
   //
 
+  while(1){
+    uint32 idx = (regs[E1000_RDT] + 1) % RX_RING_SIZE;
+
+    if((rx_ring[idx].status & E1000_RXD_STAT_DD) == 0)
+      break;
+    net_rx((char*)rx_ring[idx].addr, rx_ring[idx].length);
+    char *new_buf = kalloc();
+    if(!new_buf)
+      panic("e1000: alloc new recv buf failed");
+
+    rx_ring[idx].addr = (uint64)new_buf;
+    rx_ring[idx].status = 0;
+
+    regs[E1000_RDT] = idx;
+  }
 }
 
 void
