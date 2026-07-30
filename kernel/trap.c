@@ -74,7 +74,7 @@ usertrap(void)
       p->killed = 1;
     } else{
       pte_t *pte = walk(p->pagetable, r_stval(), 0);
-      if(*pte != 0 && (*pte & PTE_V) && (*pte & PTE_F)){
+      if(pte != 0 && (*pte & PTE_V) && (*pte & PTE_F)){
         if(cowfault(p->pagetable, r_stval()) < 0)
 	  p->killed = 1;
       } else if(vmfault(p->pagetable, r_stval(), 0) == 0)
