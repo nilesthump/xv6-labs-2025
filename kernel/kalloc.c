@@ -88,6 +88,7 @@ kalloc(void)
   push_off();
   int cpu = cpuid();
   pop_off();
+
   acquire(&kmem[cpu].lock);
   r = kmem[cpu].freelist;
 
@@ -97,7 +98,10 @@ kalloc(void)
 
   if(r){
     kmem[cpu].freelist = r->next;
+    release(&kmem[cpu].lock);
   } else{
+    release(&kmem[cpu].lock);
+    struct run *stolen = 0;
     for(int i = 0; i < NCPU; i++){
       if(i == cpu){
         continue;
@@ -107,9 +111,9 @@ kalloc(void)
         release(&kmem[i].lock);
 	continue;
       }
-
+/*
       struct run *tmp = kmem[i].freelist;
-      for(int j = 0; j < 512; j++){
+      for(int j = 0; j < 256; j++){
         if(tmp->next)
           tmp = tmp->next;
 	else
@@ -121,10 +125,34 @@ kalloc(void)
       r = kmem[cpu].freelist;
       kmem[cpu].freelist = r->next;
       release(&kmem[i].lock);
+      break; */
+      int n = 0;
+      for(struct run *t = kmem[i].freelist; t != 0; t = t->next)
+        n++;
+      int half = n / 2;
+      if(half == 0)
+	half = 1;
+      stolen = kmem[i].freelist;
+      struct run *t = stolen;
+      for(int j = 1; j < half; j++)
+	t = t->next;
+      kmem[i].freelist = t->next;
+      t->next = 0;
+      release(&kmem[i].lock);
       break;
     }
+
+    acquire(&kmem[cpu].lock);
+    if(stolen){
+      r = stolen;
+      struct run *tail = r;
+      while(tail->next)
+	tail = tail->next;
+      tail->next = kmem[cpu].freelist;
+      kmem[cpu].freelist = r->next;
+    }
+    release(&kmem[cpu].lock);
   }
-  release(&kmem[cpu].lock);
 
   if(r)
     memset((char*)r, 5, PGSIZE); // fill with junk
