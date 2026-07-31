@@ -18,5 +18,6 @@ struct rwspinlock {
   struct spinlock l;
   uint nread;
   uint nwrite;
+  uint active;
 };
 #endif
