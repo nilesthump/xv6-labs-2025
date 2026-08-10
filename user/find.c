@@ -4,62 +4,80 @@
 #include "kernel/fs.h"
 #include "kernel/fcntl.h"
 #include "kernel/param.h"
+#define NULL 0
 
-char* fmtname(char *path)
-{
-    char *p;
-
-    for(p = path + strlen(path); p >= path && *p != '/'; --p)
-	;
-    ++p;
-    return p;
-}
-
-void find(char *root, char *target)
+void find(char *path, char *filename, char *tip_comm, char *command, char *parameter)
 {
     char buf[512], *p;
     int fd;
     struct dirent de;
     struct stat st;
 
-    if((fd = open(root, O_RDONLY)) < 0){
-        fprintf(2, "find: cannot open %s\n", root);
+    if((fd = open(path, O_RDONLY)) < 0){
+        fprintf(2, "find: cannot open %s\n", path);
 	return;
     }
 
     if(fstat(fd, &st) < 0){
-        fprintf(2, "find: cannot stat %s\n", root);
+        fprintf(2, "find: cannot stat %s\n", path);
 	close(fd);
 	return;
     }
 
-    switch(st.type){
-        case T_DEVICE:
-	case T_FILE:
-	    if(!strcmp(target, fmtname(root)))
-	        printf("%s\n", root);
-	    break;
+    if(st.type == T_FILE){
+      char *name = path + strlen(path);
+      while(name >= path && *name != '/')
+	name--;
+      name++;
 
-	case T_DIR:
-	    if(strlen(root) + 1 + DIRSIZ + 1 > sizeof(buf)){
-	       printf("find: root too long\n");
-	       break;
-	    }
-	    strcpy(buf, root);
-	    p = buf + strlen(buf);
-	    *p++ = '/';
-	    while(read(fd, &de, sizeof(de)) == sizeof(de)){
-	        if(de.inum == 0 || !strcmp(".", de.name) || !strcmp("..", de.name))
-		    continue;
-		memmove(p, de.name, strlen(de.name));
-		p[strlen(de.name)] = 0;
-		if(stat(buf, &st) < 0){
-		    printf("find: cannot stat %s\n", buf);
-		    continue;
-		}
-		find(buf, target);
-	    }
-	    break;
+      if(strcmp(name, filename) == 0){
+        if(tip_comm == NULL){
+	  printf("%s\n", path);
+	  return;
+	}
+
+	int pid = fork();
+	if(pid > 0){
+	  wait(0);
+	} else if(pid == 0){
+	  if(parameter != NULL){
+	    char *argv_s[] = { command, parameter, path, 0 };
+	    exec(command, argv_s);
+	  } else{
+	    char *argv_s[] = { command, path, 0 };
+	    exec(command, argv_s);
+	  }
+	  exit(1);
+	}
+      }
+      close(fd);
+      return;
+    }
+
+    if(st.type == T_DIR){
+      if(strlen(path) + 1 + DIRSIZ + 1 > sizeof(buf)){
+        fprintf(2, "find: path too long\n");
+	close(fd);
+	return;
+      }
+      strcpy(buf, path);
+      p = buf + strlen(buf);
+      *p++ = '/';
+
+      while(read(fd, &de, sizeof(de)) == sizeof(de)){
+        if(de.inum == 0){
+	  continue;
+	}
+
+	if(strcmp(de.name, ".") == 0 || strcmp(de.name, "..") == 0){
+	  continue;
+	}
+
+	memmove(p, de.name, DIRSIZ);
+	p[DIRSIZ] = 0;
+
+	find(buf, filename, tip_comm, command, parameter);
+      }
     }
     close(fd);
 }
@@ -67,28 +85,11 @@ void find(char *root, char *target)
 
 int main(int argc, char **argv)
 {
-    if(argc < 3){
-        fprintf(2, "nessary argument(s) loss\n");
-	exit(1);
-    }else if(argc >= 6 && !strcmp("-exec", argv[3])){
-        char *sub_argv[MAXARG + 1];
-	int i;
-	for(i = 0; i < MAXARG && i + 4 < argc; ++i)
-	    sub_argv[i] = argv[i + 4];
-	sub_argv[i] = 0;
-
-	int pid = fork();
-	if(pid > 0){
-	    wait((int *)0);
-	}else if(pid == 0){
-	    exec(argv[4], sub_argv);
-	    printf("exec error\n");
-	    exit(1);
-	}else{
-	    printf("fork error\n");
-	}
+    if(argc == 6 && strcmp(argv[3], "-exec") == 0){
+      find(argv[1], argv[2], argv[3], argv[4], argv[5]);
+      exit(0);
     }
 
-    find(argv[1], argv[2]);
+    find(argv[1], argv[2], NULL, NULL, NULL);
     exit(0);
 }

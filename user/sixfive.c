@@ -6,21 +6,39 @@
 int main(int argc, char **argv)
 {
     if(argc < 2){
-    	fprintf(2, "nessary argument loss\n");
+    	printf("Usage: sixfive <file1> [file2 ...]\n");
 	exit(1);
     }
 	
-    int n = open(argv[1], O_RDONLY);
-    char buf[512] = " ";
-    read(n, buf + 1, sizeof(buf) - 1);
-    const char *p = (const char *)buf;
-    for(; *p; ++p){
-    	if(0 != strchr(" -\r\t\n./,", *p)){
-	    int num = atoi(p + 1);
-	    if(num % 5 == 0 || num % 6 == 0){
-	    	printf("%d\n", num);
-	    }
+    // possible to input multiple files
+    for(int i = 1; i < argc; i++){
+      int fd = open(argv[i], O_RDONLY);
+      if(fd < 0){
+        printf("open %s failed\n", argv[i]);
+	continue;
+      }
+
+      char c;
+      int num = 0;
+      int in_numbers = 0;
+      while(read(fd, &c, 1) == 1){
+        if(c >= '0' && c <= '9'){
+	  num = num * 10 + (c - '0');
+	  in_numbers = 1;
+	} else {
+	  if(in_numbers && (num % 5 == 0 || num % 6 == 0)){
+	    printf("%d\n", num);
+	  }
+	  num = 0;
+	  in_numbers = 0;
 	}
+      }
+
+      if(in_numbers && (num % 5 == 0 || num % 6 == 0)){
+        printf("%d\n", num);
+      }
+      close(fd);
     }
+
     exit(0);
 }
