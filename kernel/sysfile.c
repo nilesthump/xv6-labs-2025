@@ -562,6 +562,7 @@ sys_mmap(void)
     p->vma[i].addr = addr;
     p->vma[i].len = len;
     p->vma[i].prot = prot;
+    p->vma[i].flags = flags;
     p->vma[i].file = file;
     p->vma[i].offset = offset;
     p->vma[i].inuse = 1;
