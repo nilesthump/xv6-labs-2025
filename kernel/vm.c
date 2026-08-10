@@ -178,7 +178,7 @@ vmprint_walk(pagetable_t pagetable, int level, uint64 va)
     uint64 newva = va | ((uint64)i << (12 + 9 * level));
 
     // print layer levels, depth = 2 - level
-    for(int d = 0; d <= 3 - level; ++d)
+    for(int d = 0; d <= 2 - level; ++d)
       printf(" ..");
 
     printf("%p: pte %p pa %p\n",
@@ -199,7 +199,7 @@ void
 vmprint(pagetable_t pagetable) {
   // your code here
   printf("page table %p\n", pagetable);
-  vmprint_walk(pagetable, 3, 0);
+  vmprint_walk(pagetable, 2, 0);
 }
 #endif
 
